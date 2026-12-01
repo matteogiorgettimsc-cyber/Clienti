@@ -1,13 +1,14 @@
 rules_version = '2';
 // Regole di Firestore del progetto magazzino-spesa-sfusa-69c90 (Magazzino, Foglio Google, Lavoro e app clienti).
-// Si incollano nella console di Firebase: Firestore Database → Regole → Pubblica.
+// ATTENZIONE (dal 1/12/2026): NON incollare questo file così com'è. Le regole vere, con il codice (UID) dell'account
+// del negozio al posto di UID_DEL_NEGOZIO, le copia il Magazzino 1.38.0: Impostazioni › Sicurezza di Firebase ›
+// «Copia le regole di Firebase». Poi: console di Firebase › Firestore Database › Regole › incolla › Pubblica.
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // IL NEGOZIO: chi entra con l'email del negozio legge e scrive tutto, come prima.
-    // (Questa parte deve restare identica a quella delle regole di prima.)
+    // IL NEGOZIO: solo l'account del negozio (laspesasfusa@gmail.com), riconosciuto dal suo codice UID, legge e scrive tutto.
     match /{document=**} {
-      allow read, write: if request.auth != null && request.auth.token.email == 'laspesasfusa@gmail.com';
+      allow read, write: if request.auth != null && request.auth.uid == 'UID_DEL_NEGOZIO';
     }
 
     // I CLIENTI (app «La Spesa Sfusa per te»): senza password si vede solo la scheda di una tessera,
@@ -35,6 +36,11 @@ service cloud.firestore {
       allow get: if true;
     }
     match /vetrinaFoto/{prodotto} {
+      allow get: if true;
+    }
+
+    // LE REGOLE DEI PUNTI: le cambia il negozio (Magazzino › Impostazioni › Regole dei punti, con il PIN), le leggono le app
+    match /regole/{doc} {
       allow get: if true;
     }
   }

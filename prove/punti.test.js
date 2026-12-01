@@ -143,3 +143,42 @@ test('clienti di prova dell’app: famiglia 287, fedele 219, pane 164; spesa d�
   assert.equal(P.mese(per('pane'), '2026-11-30').totale, 164);
   assert.equal(P.puntiSpesa(Prova.spesaEsempio('2026-11-20')).punti, 49);
 });
+
+/* ---------- regole cambiate dal Magazzino (dalla 1.2.0 / 1.38.0): valgono da quando si salvano ---------- */
+test('regole a versioni: le spese prima del cambio restano come erano, quelle dopo usano le nuove', () => {
+  const nuove = { ...P.BASE, ppe: { tutti: 2, bottega: 3, salvali: 3, ultimi: 5 }, sogliaBuono: 100, iscrizione: 15 };
+  const cambio = Date.UTC(2026, 10, 15, 10, 0);   // 15/11 alle 10:00 UTC
+  P.impostaRegole([{ dal: cambio, valori: nuove }]);
+  try {
+    const prima = { data: '2026-11-15', quando: cambio - 60000, righe: [N('pasta', 1000)] };
+    const dopo = { data: '2026-11-15', quando: cambio + 60000, righe: [N('pasta', 1000)] };
+    assert.equal(P.puntiSpesa(prima).punti, 10, 'spesa delle 9:59: regola vecchia');
+    assert.equal(P.puntiSpesa(dopo).punti, 20, 'spesa delle 10:01: regola nuova');
+    assert.equal(P.puntiSpesa({ data: '2026-11-14', righe: [N('pasta', 1000)] }).punti, 10, 'senza ora, il giorno prima: vecchia');
+    assert.equal(P.puntiSpesa({ data: '2026-11-16', righe: [N('pasta', 1000)] }).punti, 20, 'senza ora, il giorno dopo: nuova');
+    // iscrizione il 14 (vecchia, 10) e soglia del mese nuova (100): 10 + 10 + 20 = 40 → 0 buoni; con altri 60 € dopo il cambio → 160 → 1 buono
+    const c = { iscrittoIl: '2026-11-14', spese: [prima, dopo], amiche: [] };
+    const m = P.mese(c, '2026-11-20');
+    assert.equal(m.totale, 10 + 10 + 20);
+    assert.equal(m.soglia, 100);
+    c.spese.push({ data: '2026-11-18', righe: [N('altro', 6000)] });
+    const m2 = P.mese(c, '2026-11-20');
+    assert.equal(m2.totale, 160); assert.equal(m2.buoniGuadagnati, 1); assert.equal(m2.nelBarattolo, 60);
+    // la regola più alta vince; a pari punti vale la scadenza
+    assert.deepEqual(P.categoria({ bottega: true, scadenza: '2026-12-10' }, '2026-11-20'), { tipo: 'salvali', ppe: 3 });
+    assert.deepEqual(P.categoria({ bottega: true, scadenza: '2026-11-25' }, '2026-11-20'), { tipo: 'ultimi', ppe: 5 });
+    // le regole di adesso
+    assert.equal(P.REGOLE.sogliaBuono, 100);
+  } finally { P.impostaRegole([]); }
+  assert.equal(P.REGOLE.sogliaBuono, 200, 'senza versioni tornano quelle di partenza');
+});
+
+test('regole sbagliate o incomplete prendono i valori di partenza e restano nei limiti', () => {
+  const r = P.completaRegole({ ppe: { tutti: -3, bottega: 'x', ultimi: 99 }, giorniSalvali: 8, giorniUltimi: 10, sogliaBuono: 0, missioni: [{ id: 'pane', punti: 30, serve: 2 }] });
+  assert.equal(r.ppe.tutti, 0); assert.equal(r.ppe.bottega, 2); assert.equal(r.ppe.ultimi, 20); assert.equal(r.ppe.salvali, 3);
+  assert.equal(r.giorniSalvali, 8); assert.equal(r.giorniUltimi, 7, 'gli ultimi giorni restano sotto «Salvali tu»');
+  assert.equal(r.sogliaBuono, 10);
+  const pane = r.missioni.find(x => x.id === 'pane');
+  assert.equal(pane.punti, 30); assert.equal(pane.serve, 2); assert.match(pane.testo, /2 giorni/);
+  assert.equal(r.missioni.find(x => x.id === 'settimana').punti, 20);
+});

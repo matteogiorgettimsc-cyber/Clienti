@@ -3,6 +3,12 @@
 L'app dei clienti della bottega La Spesa Sfusa (Via Lazio 66, Montegranaro): tessera punti, barattolo, missioni e buono.
 È una pagina web come Magazzino e Lavoro: si apre dal link e si aggiunge alla schermata del telefono.
 
+## Versione 1.2.0 – regole dei punti dal Magazzino
+
+- Le regole dei punti (punti per euro, giorni di «Salvali tu» e degli ultimi giorni, buono, punti regalo, missioni, avviso) arrivano da Firebase (`regole/punti`), dove le salva il Magazzino 1.38.0 (Impostazioni › Regole dei punti, con PIN). Si rileggono a ogni lettura completa (all'apertura e ogni minuto) e restano sul telefono per quando manca internet.
+- Ogni cambio vale da quando è salvato: le spese già fatte restano con le regole di prima (`punti.js`, regole a versioni).
+- I numeri scritti nell'app (punti per euro, giorni, valore del buono, spesa minima, punti tolti) seguono le regole; ogni buono mostra il valore che aveva quando è stato guadagnato. Le Promozioni usano le stesse fasce di giorni.
+
 ## Versione 1.1.0 – sempre aggiornata
 
 - Mentre l'app è aperta e davanti, ogni 3 secondi legge solo la scheda della tessera (`clienti/{codice}`, una lettura): quando il Magazzino (dalla 1.37.0) manda o corregge una spesa ci scrive `aggiornato`, e l'app rilegge le spese. I punti compaiono pochi secondi dopo «Fine spesa». Le spese si rileggono comunque ogni minuto (anche con un Magazzino più vecchio), la vetrina ogni 15 secondi; dopo 10 minuti davanti i controlli scendono a uno ogni 30 secondi, e con l'app chiusa o dietro non si legge niente.
