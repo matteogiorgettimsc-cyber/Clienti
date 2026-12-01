@@ -111,16 +111,16 @@ test('il 1° del mese punti e missioni ripartono da zero; il buono vale fino all
   assert.equal(P.buoni(fedele, '2027-01-01')[0].stato, 'scaduto');
 });
 
-test('400 punti nel mese = 2 buoni; iscrizione 20; amica 30 a chi invita e 20 all’amica', () => {
+test('400 punti nel mese = 2 buoni; iscrizione 10 (dal 1/12/2026); amica 30 a chi invita e 20 all’amica', () => {
   const grande = { iscrittoIl: '2026-11-01', amiche: [{ data: '2026-11-03', ruolo: 'invita' }],
-    spese: [{ id: 'g', data: '2026-11-02', righe: [N('spesa grande', 35000)] }] };
+    spese: [{ id: 'g', data: '2026-11-02', righe: [N('spesa grande', 36000)] }] };
   const m = P.mese(grande, '2026-11-10');
-  assert.equal(m.totale, 20 + 350 + 30);
+  assert.equal(m.totale, 10 + 360 + 30);
   assert.equal(m.buoniGuadagnati, 2);
   assert.equal(m.nelBarattolo, 0);
   assert.equal(P.buoni(grande, '2026-11-10').length, 2);
   const invitata = { iscrittoIl: '2026-11-05', amiche: [{ data: '2026-11-05', ruolo: 'invitata' }], spese: [] };
-  assert.equal(P.mese(invitata, '2026-11-05').totale, 40);
+  assert.equal(P.mese(invitata, '2026-11-05').totale, 30);
 });
 
 test('il buono si usa solo da 40 € in su; con il buono si tolgono 5 punti', () => {

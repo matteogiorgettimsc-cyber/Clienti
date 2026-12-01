@@ -3,6 +3,12 @@
 L'app dei clienti della bottega La Spesa Sfusa (Via Lazio 66, Montegranaro): tessera punti, barattolo, missioni e buono.
 È una pagina web come Magazzino e Lavoro: si apre dal link e si aggiunge alla schermata del telefono.
 
+## Versione 1.1.0 – sempre aggiornata
+
+- Mentre l'app è aperta e davanti, ogni 3 secondi legge solo la scheda della tessera (`clienti/{codice}`, una lettura): quando il Magazzino (dalla 1.37.0) manda o corregge una spesa ci scrive `aggiornato`, e l'app rilegge le spese. I punti compaiono pochi secondi dopo «Fine spesa». Le spese si rileggono comunque ogni minuto (anche con un Magazzino più vecchio), la vetrina ogni 15 secondi; dopo 10 minuti davanti i controlli scendono a uno ogni 30 secondi, e con l'app chiusa o dietro non si legge niente.
+- Promozioni ricalcolate per la data di oggi: i giorni si contano dalla data di scadenza (`scade`, dal Magazzino 1.37.0; per le vetrine vecchie dai giorni meno i giorni passati), così un prodotto scaduto sparisce e uno di «Salvali tu» passa negli ultimi giorni anche se il Magazzino non ha ripubblicato. Il prodotto della settimana vale solo nella sua settimana, il dolce nel suo mese.
+- Benvenuto: 10 punti (dal 1/12/2026, prima 20).
+
 ## Versione 1.0.0 – ufficiale, per i clienti veri
 
 - Tolta la parte di prova: niente barra blu «Versione di prova», niente pagina `#prova` con i clienti finti, la data finta e la spesa d'esempio, niente vetrina finta; le tessere dei clienti di prova (per esempio LSS FAM2 9QX4) non si aprono più.
@@ -19,7 +25,7 @@ L'app dei clienti della bottega La Spesa Sfusa (Via Lazio 66, Montegranaro): tes
 ## Versione 0.3.0 – passo 2: collegata a Firebase e al Magazzino
 
 - La tessera vera sta su Firebase in `clienti/{codice}`: l'app la crea all'iscrizione (una volta, senza punti) e la rilegge all'avvio, quando torna davanti e ogni minuto. Le spese le scrive il Magazzino (dalla 1.34.0) in `clienti/{codice}/spese/{id}` quando al Banco si scansiona la tessera e si chiude la spesa.
-- Iscrizione con 20 punti, codice di un'amica (20 punti a lei e 30 a chi l'ha invitata alla prima spesa, li scrive il Magazzino), «Ho già la tessera» (cerca la scheda su Firebase).
+- Iscrizione con 20 punti (10 dal 1/12/2026), codice di un'amica (20 punti a lei e 30 a chi l'ha invitata alla prima spesa, li scrive il Magazzino), «Ho già la tessera» (cerca la scheda su Firebase).
 - Tessera con QR e codice a barre (Code 128), stampabile in formato carta di credito.
 - Barattolo verso i 200 punti, avviso dal 25 del mese, buono da 5 € su una spesa di almeno 40 €.
 - Missioni del mese: prodotto della settimana (+20), pane della settimana (+20), dolce del mese (+10).

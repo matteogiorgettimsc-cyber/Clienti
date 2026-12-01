@@ -1,8 +1,8 @@
-/* La Spesa Sfusa per te – app dei clienti, versione 1.0.0, la prima ufficiale (punti, premio e Promozioni; senza la parte di prova).
+/* La Spesa Sfusa per te – app dei clienti, versione 1.1.0 (punti, premio e Promozioni; dalla 1.1.0 sempre aggiornata mentre è aperta).
    La tessera sta su Firebase in clienti/{codice}: il cliente la crea all'iscrizione e la legge; le spese le scrive il Magazzino.
    I clienti di prova della 0.x (dati finti) sono rimasti solo per le prove automatiche, in prove/scenari.js. */
 'use strict';
-const VERSIONE = '1.0.0';
+const VERSIONE = '1.1.0';
 const R = Punti.REGOLE;
 const CHIAVE = 'lss-per-te';
 const $ = (s, el = document) => el.querySelector(s);
@@ -26,8 +26,8 @@ const daFsVal = x => !x ? null : 'nullValue' in x ? null : 'booleanValue' in x ?
   : 'stringValue' in x ? x.stringValue : 'timestampValue' in x ? x.timestampValue : 'arrayValue' in x ? (x.arrayValue.values || []).map(daFsVal) : 'mapValue' in x ? daFsObj(x.mapValue.fields) : null;
 const daFsObj = f => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, daFsVal(v)]));
 /* la scheda di una tessera, con le sue spese; null se la tessera non c'è */
-async function leggiScheda(codice) {
-  const d = await chiamaFs('/clienti/' + codice);
+async function leggiScheda(codice, gia) {
+  const d = gia === undefined ? await chiamaFs('/clienti/' + codice) : gia;
   if (!d) return null;
   const lista = ((await chiamaFs('/clienti/' + codice + '/spese?pageSize=300')) || {}).documents || [];
   const s = daFsObj(d.fields);
@@ -278,7 +278,26 @@ async function leggiVetrina() {
   const d = await chiamaFs('/vetrina/oggi');
   return d ? daFsObj(d.fields) : null;
 }
-const vetrinaAttiva = () => (stato.vetrina && stato.vetrina.dati) || null;
+const vetrinaAttiva = () => vetrinaDiOggi((stato.vetrina && stato.vetrina.dati) || null);
+/* la vetrina come vale oggi (dalla 1.1.0): i giorni si contano dalla data di scadenza, così un prodotto scaduto sparisce
+   e uno di «Salvali tu» passa negli ultimi giorni anche se il Magazzino non ha ancora ripubblicato */
+function vetrinaDiOggi(vt) {
+  if (!vt) return null;
+  const o = oggi(), U = Punti.util, passati = vt.giorno ? Math.max(0, U.giorniTra(vt.giorno, o)) : 0;
+  const gg = v => v.scade ? U.giorniTra(o, v.scade) : v.giorni == null ? null : v.giorni - passati;
+  const ultimi = [], salvali = [];
+  for (const v of [...(vt.ultimi || []), ...(vt.salvali || [])]) {
+    const g = gg(v);
+    if (g == null || g < 0) continue;
+    if (g <= 10) ultimi.push({ ...v, giorni: g, ppe: 4 }); else if (g <= 30) salvali.push({ ...v, giorni: g, ppe: 3 });
+  }
+  const ordine = (a, b) => a.giorni - b.giorni || String(a.nome).localeCompare(String(b.nome), 'it');
+  ultimi.sort(ordine); salvali.sort(ordine);
+  const stessaSettimana = !vt.giorno || U.lunedi(vt.giorno) === U.lunedi(o), stessoMese = !vt.giorno || vt.giorno.slice(0, 7) === o.slice(0, 7);
+  const missioni = (vt.missioni || []).filter(mi => mi.tipo === 'pane' || (mi.tipo === 'settimana' ? stessaSettimana : stessoMese))
+    .map(mi => ({ ...mi, prodotti: (mi.prodotti || []).map(p => { const g = gg(p); return { ...p, giorni: g != null && g >= 0 ? g : null }; }) }));
+  return { ...vt, ultimi, salvali, missioni };
+}
 const FOTO = new Map();
 async function caricaFoto(id, ts) {
   const k = id + '@' + ts;
@@ -396,29 +415,55 @@ async function inviaIscrizione() {
   } catch (e) { if (e.stato !== 409) throw e; }   // 409: c'è già (per esempio creata dal negozio)
   if (stato.mio && stato.mio.codice === m.codice) { stato.mio.inviata = true; salva(); }
 }
-/* rilegge la scheda: all'avvio, quando l'app torna davanti e ogni minuto */
-let aggiornando = false;
-async function aggiorna() {
+/* sempre aggiornata (dalla 1.1.0): mentre l'app è davanti, ogni 3 secondi legge solo la scheda della tessera (una lettura);
+   il Magazzino ci scrive «aggiornato» quando manda o corregge una spesa, e allora si rileggono le spese.
+   Le spese si rileggono comunque ogni minuto, la vetrina ogni 15 secondi; dopo 10 minuti davanti si rallenta a 30 secondi. */
+let aggiornando = false, ultimaCompleta = 0;
+async function aggiorna({ forza = false } = {}) {
   if (aggiornando || !stato.mio) return;
   aggiornando = true;
+  let cambiata = false;
   try {
     if (!stato.mio.inviata) await inviaIscrizione();
-    const s = await leggiScheda(stato.mio.codice);
-    try { const vt = await leggiVetrina(); stato.vetrina = { dati: vt, letta: Date.now() }; } catch (e) { /* la vetrina resta l'ultima letta */ }
-    if (s && stato.mio && stato.mio.codice === s.codice) {
-      Object.assign(stato.mio, { codiceAmica: s.codiceAmica || stato.mio.codiceAmica, iscrittoIl: s.iscrittoIl || stato.mio.iscrittoIl, invitatoDa: s.invitatoDa, amiche: s.amiche, spese: s.spese, aggiornato: Date.now(), errore: null });
-      salva();
-      if (!(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) disegna(false);
+    const codice = stato.mio.codice, d = await chiamaFs('/clienti/' + codice);
+    const segno = d ? daFsVal(d.fields && d.fields.aggiornato) || '' : null;
+    if (forza || !d || segno !== stato.mio.segno || Date.now() - ultimaCompleta > 60000) {
+      const s = await leggiScheda(codice, d);
+      ultimaCompleta = Date.now();
+      if (s && stato.mio && stato.mio.codice === s.codice) {
+        cambiata = JSON.stringify([s.spese, s.amiche, s.codiceAmica]) !== JSON.stringify([stato.mio.spese, stato.mio.amiche, stato.mio.codiceAmica]);
+        Object.assign(stato.mio, { codiceAmica: s.codiceAmica || stato.mio.codiceAmica, iscrittoIl: s.iscrittoIl || stato.mio.iscrittoIl, invitatoDa: s.invitatoDa, amiche: s.amiche, spese: s.spese, segno });
+      }
     }
+    if (stato.mio) Object.assign(stato.mio, { aggiornato: Date.now(), errore: null });
+    if (forza || !stato.vetrina || Date.now() - (stato.vetrina.letta || 0) > 15000) {
+      try {
+        const vt = await leggiVetrina();
+        if (JSON.stringify(vt) !== JSON.stringify(stato.vetrina && stato.vetrina.dati)) cambiata = true;
+        stato.vetrina = { dati: vt, letta: Date.now() };
+      } catch (e) { /* la vetrina resta l'ultima letta */ }
+    }
+    salva();
+    if ((cambiata || forza) && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) disegna(false);
   } catch (e) { if (stato.mio) { stato.mio.errore = Date.now(); salva(); } }
-  finally { aggiornando = false; }
+  finally { aggiornando = false; const el = $('.lettura-t'); if (el) el.textContent = testoLettura(); }
+}
+let davantiDa = Date.now();
+function prossimoControllo() {
+  clearTimeout(prossimoControllo.t);
+  if (document.hidden) return;
+  const passo = Date.now() - davantiDa < 10 * 60000 ? 3000 : 30000;
+  prossimoControllo.t = setTimeout(async () => { await aggiorna(); prossimoControllo(); }, passo);
 }
 const oraBreve = t => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+function testoLettura() {
+  const m = stato.mio; if (!m) return '';
+  const t = !m.inviata ? 'Tessera non ancora arrivata al negozio: parte appena c’è internet.' : m.aggiornato ? `Punti aggiornati alle ${oraBreve(m.aggiornato)}.` : 'Leggo i tuoi punti…';
+  return t + (m.errore && m.aggiornato ? ' Senza internet: sono gli ultimi letti.' : '');
+}
 function statoLettura() {
   if (!stato.mio) return '';
-  const m = stato.mio;
-  const t = !m.inviata ? 'Tessera non ancora arrivata al negozio: parte appena c’è internet.' : m.aggiornato ? `Punti aggiornati alle ${oraBreve(m.aggiornato)}.` : 'Leggo i tuoi punti…';
-  return `<div class="nota">${t}${m.errore && m.aggiornato ? ' Senza internet: sono gli ultimi letti.' : ''} <button class="pulsante leggero" style="display:inline;width:auto;min-height:44px;padding:0 4px" data-az="aggiorna">Aggiorna</button></div>`;
+  return `<div class="nota"><span class="lettura-t">${testoLettura()}</span> <button class="pulsante leggero" style="display:inline;width:auto;min-height:44px;padding:0 4px" data-az="aggiorna">Aggiorna</button></div>`;
 }
 async function trovaTessera(testo) {
   const cod = Codici.pulisci(testo);
@@ -436,7 +481,7 @@ document.addEventListener('click', async e => {
   if (!el) return;
   const az = el.dataset.az;
   if (az === 'iscriviti') nuovoCliente(null);
-  else if (az === 'aggiorna') { aggiorna().then(() => avvisino(stato.mio && !stato.mio.errore ? 'Punti aggiornati' : 'Senza internet: riprova più tardi')); }
+  else if (az === 'aggiorna') { aggiorna({ forza: true }).then(() => avvisino(stato.mio && !stato.mio.errore ? 'Punti aggiornati' : 'Senza internet: riprova più tardi')); }
   else if (az === 'stampa') window.print();
   else if (az === 'schermata') schermata();
   else if (az === 'condividi') {
@@ -499,9 +544,8 @@ async function scansiona() {
 
 /* ---------- avvio ---------- */
 disegna(false);
-aggiorna();
-document.addEventListener('visibilitychange', () => { if (!document.hidden) aggiorna(); });
-setInterval(() => { if (!document.hidden) aggiorna(); }, 60000);
+aggiorna({ forza: true }).then(prossimoControllo);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { davantiDa = Date.now(); aggiorna({ forza: true }).then(prossimoControllo); } else clearTimeout(prossimoControllo.t); });
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('sw.js').catch(() => null);
 }
