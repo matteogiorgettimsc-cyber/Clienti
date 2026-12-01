@@ -131,9 +131,9 @@ test('il buono si usa solo da 40 € in su; con il buono si tolgono 5 punti', ()
   assert.equal(r.punti, 35);
 });
 
-/* ---------- i clienti di prova dell'app (prova.js) devono dare gli stessi numeri ---------- */
+/* ---------- i clienti della scheda per Anita (prove/scenari.js, prima nella prova dell'app) devono dare gli stessi numeri ---------- */
 test('clienti di prova dell’app: famiglia 287, fedele 219, pane 164; spesa d’esempio 49', () => {
-  const Prova = require('../prova.js');
+  const Prova = require('./scenari.js');
   const per = id => Prova.SCENARI.find(s => s.id === id).cliente();
   assert.equal(P.mese(per('famiglia'), '2026-11-30').totale, 287);
   assert.equal(P.mese(per('famiglia'), '2026-11-18').totale, 201);

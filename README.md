@@ -3,6 +3,13 @@
 L'app dei clienti della bottega La Spesa Sfusa (Via Lazio 66, Montegranaro): tessera punti, barattolo, missioni e buono.
 È una pagina web come Magazzino e Lavoro: si apre dal link e si aggiunge alla schermata del telefono.
 
+## Versione 1.0.0 – ufficiale, per i clienti veri
+
+- Tolta la parte di prova: niente barra blu «Versione di prova», niente pagina `#prova` con i clienti finti, la data finta e la spesa d'esempio, niente vetrina finta; le tessere dei clienti di prova (per esempio LSS FAM2 9QX4) non si aprono più.
+- Un telefono che aveva un cliente di prova caricato torna da solo alla sua tessera vera (o al benvenuto, se non ne ha una).
+- Il numero di versione è in fondo alla scheda «Tessera».
+- I clienti della scheda per Anita restano solo per le prove automatiche, in `prove/scenari.js`.
+
 ## Versione 0.4.0 – Promozioni
 
 - In «Per te», sotto il barattolo, le pubblicità a scorrimento dei prodotti che danno punti in più; in basso la nuova scheda «Promozioni»: missioni del mese con i loro prodotti (prodotto della settimana +20, dolce del mese +10, pane +20), ultimi giorni ×4, «Salvali tu» ×3, «Fatto in bottega» ×2, con il prezzo di oggi (senza prezzo barrato e senza la parola «sconto») e «fino a esaurimento».
