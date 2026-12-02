@@ -1,8 +1,8 @@
-/* La Spesa Sfusa per te – app dei clienti, versione 1.3.0 (punti, premio e Promozioni; sempre aggiornata mentre è aperta; dalla 1.2.0 le regole dei punti arrivano dal Magazzino).
+/* La Spesa Sfusa per te – app dei clienti, versione 1.4.0 (punti, premio e Promozioni; sempre aggiornata mentre è aperta; dalla 1.2.0 le regole dei punti arrivano dal Magazzino).
    La tessera sta su Firebase in clienti/{codice}: il cliente la crea all'iscrizione e la legge; le spese le scrive il Magazzino.
    I clienti di prova della 0.x (dati finti) sono rimasti solo per le prove automatiche, in prove/scenari.js. */
 'use strict';
-const VERSIONE = '1.3.0';
+const VERSIONE = '1.4.0';
 /* le regole di adesso: dalla 1.2.0 le cambia il negozio (regole/punti su Firebase), quindi si leggono ogni volta */
 const R = new Proxy({}, { get: (_, k) => Punti.REGOLE[k] });
 const euroT = c => euro(c).replace(',00', '');
@@ -445,6 +445,8 @@ async function aggiorna({ forza = false } = {}) {
     if (!stato.mio.inviata) await inviaIscrizione();
     const codice = stato.mio.codice, d = await chiamaFs('/clienti/' + codice);
     const segno = d ? daFsVal(d.fields && d.fields.aggiornato) || '' : null;
+    if (d && daFsVal(d.fields && d.fields.installata)) stato.mio.installataInviata = true;
+    if (d) segnaInstallata();
     if (forza || !d || segno !== stato.mio.segno || Date.now() - ultimaCompleta > 60000) {
       const s = await leggiScheda(codice, d);
       ultimaCompleta = Date.now();
@@ -466,6 +468,18 @@ async function aggiorna({ forza = false } = {}) {
     if ((cambiata || forza) && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName))) disegna(false);
   } catch (e) { if (stato.mio) { stato.mio.errore = Date.now(); salva(); } }
   finally { aggiornando = false; const el = $('.lettura-t'); if (el) el.textContent = testoLettura(); }
+}
+/* l'app aperta dalla sua icona lo dice al negozio una volta sola (dalla 1.4.0): così il Magazzino conta quante sono installate.
+   Si scrivono solo «installata» e la data; se Firebase non lo permette ancora (regole vecchie), si riprova alla prossima apertura. */
+let installataProvata = false;
+async function segnaInstallata() {
+  if (installataProvata || !installata() || !stato.mio || !stato.mio.inviata || stato.mio.installataInviata) return;
+  installataProvata = true;
+  try {
+    await chiamaFs('/clienti/' + stato.mio.codice + '?updateMask.fieldPaths=installata&updateMask.fieldPaths=installataIl&currentDocument.exists=true',
+      { method: 'PATCH', body: { fields: fsObj({ installata: true, installataIl: oggi() }) } });
+    if (stato.mio) { stato.mio.installataInviata = true; salva(); }
+  } catch (e) { /* niente: si riprova alla prossima apertura */ }
 }
 let davantiDa = Date.now();
 function prossimoControllo() {

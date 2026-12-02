@@ -3,6 +3,10 @@
 L'app dei clienti della bottega La Spesa Sfusa (Via Lazio 66, Montegranaro): tessera punti, barattolo, missioni e buono.
 È una pagina web come Magazzino e Lavoro: si apre dal link e si aggiunge alla schermata del telefono.
 
+## Versione 1.4.0 – il negozio conta le app installate
+
+- Quando l'app è aperta dalla sua icona, scrive una volta sola nella scheda della tessera `installata: true` e la data (`installataIl`). Il Magazzino 1.40.0 conta iscritti e installati. Serve la regola nuova di Firestore (in `firestore.rules`: si possono cambiare solo quei due campi, e solo a vero); finché non c'è, l'app riprova a ogni apertura senza dare errori.
+
 ## Versione 1.3.0 – «Installa l'app» dal benvenuto
 
 - Nel benvenuto, prima dell'iscrizione, il pulsante «Installa l'app» (e «Sulla schermata» nella Tessera): spariscono quando l'app è già aperta dalla sua icona. Su Android con Chrome apre la finestra di installazione; su iPhone Apple non lascia installare un sito da solo, quindi spiega i passi di iOS 26 (tre puntini › Condividi › Aggiungi alla schermata Home › Apri come app web › Aggiungi) e consiglia di installare prima di iscriversi, perché l'app dall'icona non vede i dati di Safari.

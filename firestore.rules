@@ -25,6 +25,13 @@ service cloud.firestore {
         && (!('invitatoDa' in request.resource.data)
             || (request.resource.data.invitatoDa is string && request.resource.data.invitatoDa.matches('AMI[A-Z0-9]{5}')));
 
+      // «installata»: l'app aperta dalla sua icona lo segna una volta (solo questi due campi, solo a vero)
+      allow update: if codice.matches('LSS[A-Z0-9]{8}')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['installata', 'installataIl'])
+        && request.resource.data.installata == true
+        && request.resource.data.installataIl is string
+        && request.resource.data.installataIl.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}');
+
       // le spese della tessera (le scrive il Magazzino)
       match /spese/{spesa} {
         allow read: if codice.matches('LSS[A-Z0-9]{8}');
