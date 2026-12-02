@@ -3,6 +3,10 @@
 L'app dei clienti della bottega La Spesa Sfusa (Via Lazio 66, Montegranaro): tessera punti, barattolo, missioni e buono.
 È una pagina web come Magazzino e Lavoro: si apre dal link e si aggiunge alla schermata del telefono.
 
+## Versione 1.3.0 – «Installa l'app» dal benvenuto
+
+- Nel benvenuto, prima dell'iscrizione, il pulsante «Installa l'app» (e «Sulla schermata» nella Tessera): spariscono quando l'app è già aperta dalla sua icona. Su Android con Chrome apre la finestra di installazione; su iPhone Apple non lascia installare un sito da solo, quindi spiega i passi di iOS 26 (tre puntini › Condividi › Aggiungi alla schermata Home › Apri come app web › Aggiungi) e consiglia di installare prima di iscriversi, perché l'app dall'icona non vede i dati di Safari.
+
 ## Versione 1.2.0 – regole dei punti dal Magazzino
 
 - Le regole dei punti (punti per euro, giorni di «Salvali tu» e degli ultimi giorni, buono, punti regalo, missioni, avviso) arrivano da Firebase (`regole/punti`), dove le salva il Magazzino 1.38.0 (Impostazioni › Regole dei punti, con PIN). Si rileggono a ogni lettura completa (all'apertura e ogni minuto) e restano sul telefono per quando manca internet.

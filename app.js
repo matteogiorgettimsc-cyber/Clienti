@@ -1,8 +1,8 @@
-/* La Spesa Sfusa per te – app dei clienti, versione 1.2.0 (punti, premio e Promozioni; sempre aggiornata mentre è aperta; dalla 1.2.0 le regole dei punti arrivano dal Magazzino).
+/* La Spesa Sfusa per te – app dei clienti, versione 1.3.0 (punti, premio e Promozioni; sempre aggiornata mentre è aperta; dalla 1.2.0 le regole dei punti arrivano dal Magazzino).
    La tessera sta su Firebase in clienti/{codice}: il cliente la crea all'iscrizione e la legge; le spese le scrive il Magazzino.
    I clienti di prova della 0.x (dati finti) sono rimasti solo per le prove automatiche, in prove/scenari.js. */
 'use strict';
-const VERSIONE = '1.2.0';
+const VERSIONE = '1.3.0';
 /* le regole di adesso: dalla 1.2.0 le cambia il negozio (regole/punti su Firebase), quindi si leggono ogni volta */
 const R = new Proxy({}, { get: (_, k) => Punti.REGOLE[k] });
 const euroT = c => euro(c).replace(',00', '');
@@ -144,6 +144,7 @@ const VISTE = {
         <button class="pulsante" data-az="iscriviti">Prendi il barattolo ${icona('freccia')}</button>
         <a class="pulsante secondario" href="#amica">Ho il codice di un’amica</a>
         <a class="pulsante leggero" href="#recupero">Ho già la tessera</a>
+        ${installata() ? '' : `<button class="pulsante leggero" data-az="schermata">${icona('telefono')} Installa l’app</button>`}
         <div class="nota">Niente nome, niente telefono: solo un codice tuo.</div>
       </div></main>`;
   },
@@ -249,7 +250,7 @@ const VISTE = {
         <div class="barre">${Codici.svg128(c.codice)}</div>
         <div class="codice">${esc(Codici.leggibile(c.codice))}</div>
       </section>
-      <div class="due"><button class="pulsante secondario" data-az="stampa">${icona('stampa')} Stampala</button><button class="pulsante secondario" data-az="schermata">${icona('telefono')} Sulla schermata</button></div>
+      <div class="${installata() ? '' : 'due'}"><button class="pulsante secondario" data-az="stampa">${icona('stampa')} Stampala</button>${installata() ? '' : `<button class="pulsante secondario" data-az="schermata">${icona('telefono')} Sulla schermata</button>`}</div>
       <div class="nota" style="text-align:center">Se cambi telefono, con la tessera stampata non perdi i punti: in «Ho già la tessera» scrivi il codice.</div>
       <div class="nota versione">Versione ${VERSIONE}</div>
     </main>`;
@@ -525,15 +526,17 @@ document.addEventListener('submit', async e => {
   }
 });
 
-/* ---------- «Sulla schermata»: l'app con la sua icona ---------- */
+/* ---------- «Installa l'app» / «Sulla schermata»: l'app con la sua icona ----------
+   Su Android (Chrome) apre la finestra di sistema; su iPhone Apple non lo permette a nessun sito, quindi si spiegano i passi (iOS 26). */
+const installata = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
 let invitoInstalla = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); invitoInstalla = e; });
 async function schermata() {
   if (invitoInstalla) { invitoInstalla.prompt(); await invitoInstalla.userChoice.catch(() => null); invitoInstalla = null; return; }
   const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent);
   const d = $('#finestra');
-  $('#finestraCorpo').innerHTML = `<h2>Sulla schermata</h2><p class="nota" style="font-size:14px">Così l’app si apre con un tocco, come le altre.</p>${iphone
-    ? '<ol><li>Apri questa pagina con <strong>Safari</strong>.</li><li>Tocca il tasto <strong>Condividi</strong> (il quadrato con la freccia).</li><li>Scegli <strong>Aggiungi alla schermata Home</strong>.</li></ol><p class="nota">Poi apri l’app dall’icona e, se non vedi i tuoi punti, usa «Ho già la tessera» con il codice.</p>'
+  $('#finestraCorpo').innerHTML = `<h2>Installa l’app</h2><p class="nota" style="font-size:14px">Così l’app si apre con un tocco, come le altre.</p>${iphone
+    ? '<ol><li>Apri questa pagina con <strong>Safari</strong>.</li><li>Tocca i <strong>tre puntini</strong> (…) accanto all’indirizzo, poi <strong>Condividi</strong>. Se vedi già il quadrato con la freccia, tocca quello.</li><li>Scegli <strong>Aggiungi alla schermata Home</strong>, lascia acceso <strong>Apri come app web</strong> e tocca <strong>Aggiungi</strong>.</li><li>Apri l’app dalla sua icona.</li></ol><p class="nota">Fallo prima di iscriverti: su iPhone l’app aperta dall’icona non vede quello che hai fatto in Safari. Se ti sei già iscritto, nell’app usa «Ho già la tessera» con il codice.</p>'
     : '<ol><li>Apri questa pagina con <strong>Chrome</strong>.</li><li>Tocca i <strong>tre puntini</strong> in alto a destra.</li><li>Scegli <strong>Aggiungi a schermata Home</strong> oppure <strong>Installa app</strong>.</li></ol>'}
     <button class="pulsante" data-chiudi>Ho capito</button>`;
   d.showModal();
