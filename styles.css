@@ -233,3 +233,6 @@ dialog ol { margin: 8px 0 14px; padding-left: 20px; line-height: 1.5; font-size:
 @media (prefers-reduced-motion: no-preference) {
   .vaso .fagiolo { transition: opacity .4s; }
 }
+/* partenza dei punti (dalla 1.5.0) */
+.avviso.partenza { background: #2556331A; border-color: #25563366; }
+.intro.partenza { font-size: 15px; padding: 10px 14px; border-radius: 14px; background: #2556331A; }

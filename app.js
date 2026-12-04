@@ -1,8 +1,9 @@
-/* La Spesa Sfusa per te – app dei clienti, versione 1.4.0 (punti, premio e Promozioni; sempre aggiornata mentre è aperta; dalla 1.2.0 le regole dei punti arrivano dal Magazzino).
+/* La Spesa Sfusa per te – app dei clienti, versione 1.5.0 (punti, premio e Promozioni; sempre aggiornata mentre è aperta; dalla 1.2.0 le regole dei punti arrivano dal Magazzino;
+   dalla 1.5.0 i punti partono da un giorno, il 1° gennaio 2027, tranne che per le tessere di prova).
    La tessera sta su Firebase in clienti/{codice}: il cliente la crea all'iscrizione e la legge; le spese le scrive il Magazzino.
    I clienti di prova della 0.x (dati finti) sono rimasti solo per le prove automatiche, in prove/scenari.js. */
 'use strict';
-const VERSIONE = '1.4.0';
+const VERSIONE = '1.5.0';
 /* le regole di adesso: dalla 1.2.0 le cambia il negozio (regole/punti su Firebase), quindi si leggono ogni volta */
 const R = new Proxy({}, { get: (_, k) => Punti.REGOLE[k] });
 const euroT = c => euro(c).replace(',00', '');
@@ -33,7 +34,7 @@ async function leggiScheda(codice, gia) {
   if (!d) return null;
   const lista = ((await chiamaFs('/clienti/' + codice + '/spese?pageSize=300')) || {}).documents || [];
   const s = daFsObj(d.fields);
-  return { codice, codiceAmica: s.codiceAmica || null, iscrittoIl: s.iscrittoIl || null, invitatoDa: s.invitatoDa || null, amiche: s.amiche || [],
+  return { codice, codiceAmica: s.codiceAmica || null, iscrittoIl: s.iscrittoIl || null, invitatoDa: s.invitatoDa || null, amiche: s.amiche || [], prova: !!s.prova,
     spese: lista.map(x => daFsObj(x.fields)).filter(x => x && x.data && Array.isArray(x.righe)) };
 }
 
@@ -49,12 +50,13 @@ function carica() {
   return { versione: 2, mio: null };
 }
 const clienteAttivo = () => stato.mio;
-if (stato.regole) Punti.impostaRegole(stato.regole.versioni);
+if (stato.regole) { Punti.impostaRegole(stato.regole.versioni); Punti.impostaAvvio(stato.regole.avvio); }
 async function leggiRegole() {
-  const d = await chiamaFs('/regole/punti');
-  const versioni = d ? daFsObj(d.fields).versioni || [] : [];
-  const cambiate = JSON.stringify(versioni) !== JSON.stringify((stato.regole || {}).versioni || []);
-  stato.regole = { versioni, letta: Date.now() }; Punti.impostaRegole(versioni);
+  const d = await chiamaFs('/regole/punti'), f = d ? daFsObj(d.fields) : {};
+  const versioni = f.versioni || [], avvio = f.avvio || null;   // avvio: il giorno da cui partono i punti (dalla 1.5.0)
+  const prima = stato.regole || {};
+  const cambiate = JSON.stringify([versioni, avvio]) !== JSON.stringify([prima.versioni || [], prima.avvio || null]);
+  stato.regole = { versioni, avvio, letta: Date.now() }; Punti.impostaRegole(versioni); Punti.impostaAvvio(avvio);
   return cambiate;
 }
 function salva() { try { localStorage.setItem(CHIAVE, JSON.stringify(stato)); } catch (e) { /* senza memoria si lavora lo stesso */ } }
@@ -66,6 +68,9 @@ const MESI = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'lug
 const nomeMese = d => MESI[Number(d.slice(5, 7)) - 1];
 const dataLunga = d => `${Number(d.slice(8, 10))} ${nomeMese(d)}`;
 const dataBreve = d => `${Number(d.slice(8, 10))} ${nomeMese(d).slice(0, 3)}`;
+const dataGiorno = d => d.slice(8, 10) === '01' ? `1° ${nomeMese(d)}` : dataLunga(d);   // «1° gennaio»
+/* prima della partenza dei punti (dalla 1.5.0): il giorno, se oggi i punti non valgono ancora per questa tessera */
+const inAttesa = c => Punti.attiva(oggi(), c && c.prova) ? null : Punti.partenza();
 const euro = c => (c / 100).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
 const punti = n => n === 1 ? '1 punto' : `${n} punti`;
 
@@ -140,6 +145,7 @@ const VISTE = {
       <h1 class="grande-marchio"><b>La Spesa Sfusa</b><i>per te</i></h1>
       <div class="vetrinetta">${vaso(0.08, { etichetta: R.iscrizione, sotto: 'IN REGALO' })}<span class="mano" aria-hidden="true">${R.iscrizione} punti<br>li regaliamo noi!</span></div>
       <p class="intro">Ogni spesa riempie il tuo barattolo di punti. A <strong>${R.sogliaBuono} punti nel mese</strong> ti regaliamo <strong>un buono da ${euroT(R.valoreBuonoCent)}</strong> per la spesa.</p>
+      ${inAttesa(null) ? `<p class="intro partenza"><strong>I punti partono il ${dataGiorno(inAttesa(null))}.</strong> Iscriviti adesso: i ${R.iscrizione} punti di benvenuto li trovi nel barattolo quel giorno.</p>` : ''}
       <div class="azioni">
         <button class="pulsante" data-az="iscriviti">Prendi il barattolo ${icona('freccia')}</button>
         <a class="pulsante secondario" href="#amica">Ho il codice di un’amica</a>
@@ -153,7 +159,7 @@ const VISTE = {
     return `<main tabindex="-1">
       <div class="testata"><div class="marchio"><b>La Spesa Sfusa</b><i>per te</i></div><a class="tondo chiaro" href="#benvenuto" aria-label="Torna indietro">×</a></div>
       <h1 class="titolo">Il codice di un’amica</h1>
-      <div class="sotto">Con il suo codice, alla tua prima spesa ricevi ${R.amicaInvitata} punti in più, oltre ai ${R.iscrizione} di benvenuto, e lei ne riceve ${R.amicaChiInvita}.</div>
+      <div class="sotto">Con il suo codice, alla tua prima spesa ricevi ${R.amicaInvitata} punti in più, oltre ai ${R.iscrizione} di benvenuto, e lei ne riceve ${R.amicaChiInvita}.${inAttesa(null) ? ` I punti partono il ${dataGiorno(inAttesa(null))}.` : ''}</div>
       <form data-form="amica" class="carta pannello" novalidate>
         <label class="campo">Codice dell’amica<input name="codice" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="AMI…" required></label>
         <div class="errore" role="alert" hidden></div>
@@ -182,8 +188,9 @@ const VISTE = {
     const tacche = Array.from({ length: 20 }, (_, i) => `<span class="${m.nelBarattolo >= (i + 1) * 10 ? 'piena' : ''}"></span>`).join('');
     const fatte = m.missioni.filter(x => x.completa).length;
     const restano = m.missioni.filter(x => !x.completa).reduce((s, x) => s + x.punti, 0);
-    const movimenti = [...m.movimenti].reverse().map(mv => `<div class="mov"><span class="q">${dataBreve(mv.data)}</span><span class="d">${esc(mv.titolo)}${mv.tipo === 'spesa' ? `<small>${euro(mv.totaleCent)}${mv.dettaglio.tolti ? ` · −${mv.dettaglio.tolti} punti per il buono` : ''}</small><div class="dettaglio-spesa">${mv.dettaglio.righe.map(r => `<div><span>${esc(r.nome)}</span><span>${euro(r.importoCent)} × ${r.puntiPerEuro}</span></div>`).join('')}</div>` : ''}</span><span class="p">+${mv.punti}</span></div>`).join('');
+    const movimenti = [...m.movimenti].reverse().map(mv => `<div class="mov"><span class="q">${dataBreve(mv.data)}</span><span class="d">${esc(mv.titolo)}${mv.tipo === 'spesa' ? `<small>${euro(mv.totaleCent)}${mv.attesa ? ` · i punti partono il ${dataGiorno(Punti.partenza())}` : ''}${mv.dettaglio.tolti ? ` · −${mv.dettaglio.tolti} punti per il buono` : ''}</small><div class="dettaglio-spesa">${mv.dettaglio.righe.map(r => `<div><span>${esc(r.nome)}</span><span>${euro(r.importoCent)} × ${r.puntiPerEuro}</span></div>`).join('')}</div>` : ''}</span><span class="p">${mv.attesa ? '0' : '+' + mv.punti}</span></div>`).join('');
     return `<main tabindex="-1">${testata(m)}
+      ${m.partenza ? `<div class="avviso partenza" role="status"><span class="riquadro" style="background:var(--verde)">${icona('campana')}</span><div><b>I punti partono il ${dataGiorno(m.partenza)}</b><p>Da quel giorno ogni spesa con la tessera riempie il barattolo, e ci trovi i tuoi ${R.iscrizione} punti di benvenuto.</p></div></div>` : ''}
       ${daUsare.length ? `<a class="buono-pronto" href="#buono"><span class="riquadro" style="background:var(--cotto)">${icona('buono')}</span><span style="flex:1;display:flex;flex-direction:column;gap:2px"><span class="etichetta" style="color:var(--cotto)">${daUsare.length > 1 ? `Hai ${daUsare.length} buoni` : 'Hai un buono'}</span><span class="grande">${euroT(daUsare[0].valoreCent || R.valoreBuonoCent)} di sconto sulla spesa</span><span class="piccolo">Da ${euroT(R.spesaMinimaBuonoCent)} in su · entro il ${dataLunga(daUsare[0].scade)}</span></span>${icona('freccia', '#B4502A')}</a>` : ''}
       ${m.avviso && m.mancano > 0 ? `<div class="avviso" role="status"><span class="riquadro" style="background:var(--ambra)">${icona('campana')}</span><div><b>Ti mancano ${punti(m.mancano)}</b><p>Hai tempo fino al ${dataLunga(m.fineMese)}: il 1° del mese il barattolo riparte da zero.</p></div></div>` : ''}
       <section class="carta barattolo" aria-label="Il tuo barattolo">
@@ -228,7 +235,7 @@ const VISTE = {
         ${!mi.completa && quasi[mi.id] && mi.serve - mi.fatto === 1 ? `<span class="mano" aria-hidden="true">${quasi[mi.id]}</span>` : ''}</div>`;
     }).join('');
     return `<main tabindex="-1">${testata(m)}
-      <div><h1 class="titolo">Missioni di ${nomeMese(m.oggi)}</h1><div class="sotto">Ognuna vale una volta. Finiscono il ${dataLunga(m.fineMese)}.</div></div>
+      <div><h1 class="titolo">Missioni di ${nomeMese(m.oggi)}</h1><div class="sotto">${m.partenza ? `Le missioni partono il ${dataGiorno(m.partenza)}: le spese di prima non contano.` : `Ognuna vale una volta. Finiscono il ${dataLunga(m.fineMese)}.`}</div></div>
       <div class="chips"><span style="background:#2556331F;color:var(--verde)">${fatte === 1 ? '1 fatta' : `${fatte} fatte`}</span><span style="background:#2F241E12">${m.missioni.length - fatte} in corso</span>${restano ? `<span style="background:#E9A93A33;color:var(--ambra-testo)">fino a +${restano} punti</span>` : ''}</div>
       ${carte}
       <div class="carta missione"><span class="ic" style="background:#1F5C6617">${icona('amici', '#1F5C66')}</span>
@@ -252,6 +259,7 @@ const VISTE = {
       </section>
       <div class="${installata() ? '' : 'due'}"><button class="pulsante secondario" data-az="stampa">${icona('stampa')} Stampala</button>${installata() ? '' : `<button class="pulsante secondario" data-az="schermata">${icona('telefono')} Sulla schermata</button>`}</div>
       <div class="nota" style="text-align:center">Se cambi telefono, con la tessera stampata non perdi i punti: in «Ho già la tessera» scrivi il codice.</div>
+      ${c.prova && !Punti.attiva(oggi(), false) ? '<div class="nota" style="text-align:center"><b>Tessera di prova</b>: prende i punti da subito.</div>' : ''}
       <div class="nota versione">Versione ${VERSIONE}</div>
     </main>`;
   },
@@ -363,7 +371,7 @@ function strisciaPromo() {
     <div class="striscia-scorri">${voci.map(v => `<a class="promo-card" href="#promozioni">
       ${fotoVoce(v, v.col, v.ic, 'grande')}<span class="pc-badge" style="background:${v.col}">${esc(v.badge)}</span>
       <span class="pc-et">${esc(v.etichetta)}</span><span class="pc-nome">${esc(v.nome)}</span><span class="pc-prezzo">${esc(prezzoVoce(v))}</span></a>`).join('')}</div>
-    <div class="nota">Punti in più per ogni euro. Fino a esaurimento.</div></section>`;
+    <div class="nota">${inAttesa(clienteAttivo()) ? `Punti in più per ogni euro dal ${dataGiorno(inAttesa(clienteAttivo()))}.` : 'Punti in più per ogni euro.'} Fino a esaurimento.</div></section>`;
 }
 VISTE.promozioni = function () {
   const { m } = situazione(), vt = vetrinaAttiva();
@@ -378,7 +386,7 @@ VISTE.promozioni = function () {
   const vuota = !(vt.missioni || []).length && !['ultimi', 'salvali', 'bottega'].some(k => (vt[k] || []).length);
   const agg = vt.aggiornato ? new Date(vt.aggiornato) : null;
   return `<main tabindex="-1">${testata(m)}
-    <div><h1 class="titolo">Promozioni</h1><div class="sotto">Prodotti che oggi danno punti in più, per ogni euro o con le missioni del mese. Fino a esaurimento.</div></div>
+    <div><h1 class="titolo">Promozioni</h1><div class="sotto">${m.partenza ? `<strong>Le promozioni partono il ${dataGiorno(m.partenza)}.</strong> Ecco i prodotti di oggi: da quel giorno danno punti in più, per ogni euro o con le missioni del mese.` : 'Prodotti che oggi danno punti in più, per ogni euro o con le missioni del mese.'} Fino a esaurimento.</div></div>
     ${vuota ? '<div class="carta pannello"><div class="nota">Oggi non ci sono promozioni.</div></div>' : ''}
     ${missioni}${gruppo('ultimi')}${gruppo('salvali')}${gruppo('bottega')}
     <div class="pv-piede"><span class="nota">${agg ? `Aggiornata il ${dataLunga(vt.giorno || oggi())} alle ${oraBreve(agg.getTime())}.` : ''}</span><span class="mano" aria-hidden="true">o chiedili al banco!</span></div>
@@ -416,7 +424,7 @@ function nuovoCliente(amica) {
   stato.mio = { codice: Codici.nuovoCodice(), codiceAmica: Codici.nuovoCodiceAmica(), iscrittoIl: oggiVero(), invitatoDa: amica || null, amiche: [], spese: [], inviata: false, aggiornato: null };
   salva();
   location.hash = '#per-te'; disegna();
-  avvisino(`Ti diamo il benvenuto: ${R.iscrizione} punti nel barattolo`);
+  avvisino(inAttesa(stato.mio) ? `Ti diamo il benvenuto: i tuoi ${R.iscrizione} punti arrivano il ${dataGiorno(inAttesa(stato.mio))}` : `Ti diamo il benvenuto: ${R.iscrizione} punti nel barattolo`);
   aggiorna();
 }
 /* l'iscrizione su Firebase: una volta sola, senza punti (i punti li scrive solo il Magazzino) */
@@ -452,8 +460,8 @@ async function aggiorna({ forza = false } = {}) {
       ultimaCompleta = Date.now();
       try { if (await leggiRegole()) cambiata = true; } catch (e) { /* restano le ultime regole lette */ }
       if (s && stato.mio && stato.mio.codice === s.codice) {
-        cambiata = cambiata || JSON.stringify([s.spese, s.amiche, s.codiceAmica]) !== JSON.stringify([stato.mio.spese, stato.mio.amiche, stato.mio.codiceAmica]);
-        Object.assign(stato.mio, { codiceAmica: s.codiceAmica || stato.mio.codiceAmica, iscrittoIl: s.iscrittoIl || stato.mio.iscrittoIl, invitatoDa: s.invitatoDa, amiche: s.amiche, spese: s.spese, segno });
+        cambiata = cambiata || JSON.stringify([s.spese, s.amiche, s.codiceAmica, s.prova]) !== JSON.stringify([stato.mio.spese, stato.mio.amiche, stato.mio.codiceAmica, !!stato.mio.prova]);
+        Object.assign(stato.mio, { codiceAmica: s.codiceAmica || stato.mio.codiceAmica, iscrittoIl: s.iscrittoIl || stato.mio.iscrittoIl, invitatoDa: s.invitatoDa, amiche: s.amiche, spese: s.spese, prova: s.prova, segno });
       }
     }
     if (stato.mio) Object.assign(stato.mio, { aggiornato: Date.now(), errore: null });

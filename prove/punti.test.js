@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const P = require('../punti.js');
+P.impostaAvvio({ dal: '' });   // le prove di prima: punti senza attesa (la partenza ha le sue prove in fondo)
 
 const piu = (data, giorni) => new Date(Date.parse(data + 'T00:00:00Z') + giorni * 86400000).toISOString().slice(0, 10);
 const S = (data, nome, cent, extra = {}) => ({ nome, importoCent: cent, scadenza: piu(data, 20), ...extra });   // «Salvali tu», 30-11 giorni
@@ -181,4 +182,67 @@ test('regole sbagliate o incomplete prendono i valori di partenza e restano nei 
   const pane = r.missioni.find(x => x.id === 'pane');
   assert.equal(pane.punti, 30); assert.equal(pane.serve, 2); assert.match(pane.testo, /2 giorni/);
   assert.equal(r.missioni.find(x => x.id === 'settimana').punti, 20);
+});
+
+/* ---------- partenza dei punti (app 1.5.0, Magazzino 1.46.0): tutto dal 1° gennaio 2027, tranne le tessere di prova ---------- */
+const conPartenza = (dal, fn) => { P.impostaAvvio(dal === undefined ? null : { dal }); try { fn(); } finally { P.impostaAvvio({ dal: '' }); } };
+const RIEPILOGO = d => [N('Pasta', 590), S(d, 'Yogurt', 1230), B('Pane della bottega', 350)];   // 49 punti
+
+test('partenza: senza «avvio» vale il 1° gennaio 2027; «dal» vuoto = nessuna attesa', () => {
+  conPartenza(undefined, () => {
+    assert.equal(P.partenza(), '2027-01-01');
+    assert.equal(P.attiva('2026-12-31'), false); assert.equal(P.attiva('2027-01-01'), true);
+    assert.equal(P.attiva('2026-12-04', true), true, 'tessera di prova: sempre');
+  });
+  conPartenza('', () => { assert.equal(P.partenza(), ''); assert.equal(P.attiva('2026-12-04'), true); });
+  conPartenza('2026-12-15', () => { assert.equal(P.attiva('2026-12-14'), false); assert.equal(P.attiva('2026-12-15'), true); });
+  conPartenza('sbagliata', () => assert.equal(P.partenza(), '', 'una data sbagliata non blocca i punti'));
+});
+
+test('partenza: prima del 1° gennaio la spesa dà 0 punti, la tessera di prova i suoi 49', () => {
+  conPartenza('2027-01-01', () => {
+    const d = '2026-12-10';
+    const r = P.puntiSpesa({ data: d, righe: RIEPILOGO(d) });
+    assert.equal(r.punti, 0); assert.equal(r.attesa, true); assert.equal(r.totaleCent, 2170);
+    assert.ok(r.righe.every(x => x.puntiPerEuro === 0));
+    const p = P.puntiSpesa({ data: d, righe: RIEPILOGO(d) }, true);
+    assert.equal(p.punti, 49); assert.equal(p.attesa, false);
+    const g = P.puntiSpesa({ data: '2027-01-02', righe: RIEPILOGO('2027-01-02') });
+    assert.equal(g.punti, 49, 'dal 1° gennaio per tutti');
+  });
+});
+
+test('partenza: dicembre a zero, niente missioni né avviso; benvenuto e amica arrivano il 1° gennaio', () => {
+  conPartenza('2027-01-01', () => {
+    const pane = (data) => ({ id: 'p' + data, data, righe: [PANE()] });
+    const cliente = { iscrittoIl: '2026-12-04', amiche: [{ data: '2026-12-12', ruolo: 'invita' }],
+      spese: [{ id: 's1', data: '2026-12-10', righe: RIEPILOGO('2026-12-10') }, pane('2026-12-14'), pane('2026-12-15'), pane('2026-12-16')] };
+    const dic = P.mese(cliente, '2026-12-27');
+    assert.equal(dic.totale, 0); assert.equal(dic.nelBarattolo, 0);
+    assert.equal(dic.partenza, '2027-01-01'); assert.equal(dic.avviso, null, 'niente «ti mancano» prima della partenza');
+    assert.equal(dic.missioni.find(x => x.id === 'pane').fatto, 0, 'il pane di dicembre non conta');
+    assert.ok(dic.movimenti.filter(x => x.tipo === 'spesa').every(x => x.punti === 0 && x.attesa));
+    assert.ok(!dic.movimenti.some(x => x.tipo === 'iscrizione' || x.tipo === 'amica'));
+    const gen = P.mese({ ...cliente, spese: [...cliente.spese, { id: 's9', data: '2027-01-03', righe: RIEPILOGO('2027-01-03') }] }, '2027-01-05');
+    assert.equal(gen.partenza, null);
+    const isc = gen.movimenti.find(x => x.tipo === 'iscrizione'), am = gen.movimenti.find(x => x.tipo === 'amica');
+    assert.equal(isc.data, '2027-01-01'); assert.equal(isc.punti, 10);
+    assert.equal(am.data, '2027-01-01'); assert.equal(am.punti, 30);
+    assert.equal(gen.totale, 10 + 30 + 49, 'benvenuto + amica + la spesa di gennaio');
+    assert.deepEqual(P.buoni(cliente, '2026-12-31'), [], 'nessun buono a dicembre');
+  });
+});
+
+test('partenza: la tessera di prova prende tutto da subito, anche il buono di dicembre', () => {
+  conPartenza('2027-01-01', () => {
+    const spese = Array.from({ length: 5 }, (_, i) => ({ id: 'g' + i, data: '2026-12-' + String(10 + i), righe: [N('Spesa grande', 4000)] }));   // 5 × 40 punti
+    const prova = { iscrittoIl: '2026-12-04', amiche: [], spese, prova: true };
+    const m = P.mese(prova, '2026-12-20');
+    assert.equal(m.partenza, null);
+    assert.equal(m.totale, 10 + 200);
+    const b = P.buoni(prova, '2026-12-20');
+    assert.equal(b.length, 1); assert.equal(b[0].stato, 'da usare'); assert.equal(b[0].scade, '2027-01-31');
+    const altra = P.mese({ ...prova, prova: false }, '2026-12-20');
+    assert.equal(altra.totale, 0, 'la stessa tessera senza prova: zero');
+  });
 });

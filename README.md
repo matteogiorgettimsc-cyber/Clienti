@@ -3,6 +3,13 @@
 L'app dei clienti della bottega La Spesa Sfusa (Via Lazio 66, Montegranaro): tessera punti, barattolo, missioni e buono.
 È una pagina web come Magazzino e Lavoro: si apre dal link e si aggiunge alla schermata del telefono.
 
+## Versione 1.5.0 – i punti partono il 1° gennaio
+
+- I punti partono da un giorno (`regole/punti` → `avvio.dal`, lo sceglie il negozio nel Magazzino 1.46.0 › Regole dei punti; se manca vale il 1° gennaio 2027, vuoto = nessuna attesa). Prima di quel giorno le spese con la tessera si registrano ma danno 0 punti e non contano per le missioni; il benvenuto e «Porta un'amica» arrivano nel barattolo il giorno di partenza (`punti.js`).
+- Le tessere di prova (scheda con `prova: true`, le segna il negozio) prendono i punti da subito. L'app lo sa dalla sua scheda, senza vedere i codici delle altre tessere.
+- Fino alla partenza: avviso «I punti partono il 1° gennaio» in «Per te», nel benvenuto, nell'iscrizione, nelle Missioni e nelle Promozioni; le spese di prima hanno 0 punti con la data di partenza; niente «ti mancano…».
+- Prove automatiche: `node --test prove/*.test.js` (15, di cui 4 sulla partenza).
+
 ## Versione 1.4.0 – il negozio conta le app installate
 
 - Quando l'app è aperta dalla sua icona, scrive una volta sola nella scheda della tessera `installata: true` e la data (`installataIl`). Il Magazzino 1.40.0 conta iscritti e installati. Serve la regola nuova di Firestore (in `firestore.rules`: si possono cambiare solo quei due campi, e solo a vero); finché non c'è, l'app riprova a ogni apertura senza dare errori.
